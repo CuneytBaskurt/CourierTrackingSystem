@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Couriers & Stores</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <div class="tab-buttons">
+            <button id="couriersBtn" class="active">Couriers</button>
+            <button id="storesBtn">Stores</button>
+        </div>
+
+        <div id="couriers" class="tab-content active">
+            <h2>
+                Couriers
+                <button class="add-btn" id="addCourierBtn">+</button>
+            </h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>id</th>
+                        <th>Name</th>
+                        <th>Phone Number</th>
+                        <th>Vehicle Type</th>
+                        <th>Latitude</th>
+                        <th>Longitude</th>
+                        <th>Total Distance</th>
+                        <th>Map</th>
+                        <th>Delete</th>
+                    </tr>
+                </thead>
+                <tbody id="couriersTableBody"></tbody>
+            </table>
+            <div class="pagination">
+                <button id="prevPage">Previous</button>
+                <span id="pageNumber">Page 1</span>
+                <button id="nextPage">Next</button>
+            </div>
+        </div>
+
+        <div id="stores" class="tab-content">
+            <h2>
+                Stores
+                <button class="add-btn" id="addStoreBtn">+</button>
+            </h2>
+            <table>
+                <thead>
+                    <tr>
+                        <th>id</th>
+                        <th>City</th>
+                        <th>Name</th>
+                        <th>Latitude</th>
+                        <th>Longitude</th>
+                        <th>Delete</th>
+                    </tr>
+                </thead>
+                <tbody id="storesTableBody"></tbody>
+            </table>
+            <div class="pagination">
+                <button id="prevStorePage">Previous</button>
+                <span id="storePageNumber">Page 1</span>
+                <button id="nextStorePage">Next</button>
+            </div>
+        </div>
+        
+        <div id="logs-section">
+            <h2>Logs</h2>
+            <ul id="logs"></ul>
+        </div>
+    </div>
+
+    <div class="modal" id="courierModal">
+        <div class="modal-content">
+            <h3>Yeni Kurye Ekle</h3>
+            <input type="text" id="courierName" placeholder="Name" />
+            <input type="text" id="courierPhone" placeholder="Phone Number" />
+            <input type="text" id="courierVehicle" placeholder="Vehicle Type" />
+            <input type="text" id="courierLat" placeholder="Lat" />
+            <input type="text" id="courierLng" placeholder="Lng" />
+            <div class="modal-buttons">
+                <button class="save-btn" onclick="saveCourier()">Kaydet</button>
+                <button class="cancel-btn" onclick="closeModal('courierModal')">İptal</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="storeModal">
+        <div class="modal-content">
+            <h3>Yeni Mağaza Ekle</h3>
+            <input type="text" id="storeCity" placeholder="City" />
+            <input type="text" id="storeName" placeholder="Name" />
+            <input type="text" id="storeLat" placeholder="Lat" />
+            <input type="text" id="storeLng" placeholder="Lng" />
+            <div class="modal-buttons">
+                <button class="save-btn" onclick="saveStore()">Kaydet</button>
+                <button class="cancel-btn" onclick="closeModal('storeModal')">İptal</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="mapModal">
+        <div class="modal-content">
+            <h3>Kurye Konumu</h3>
+            <div id="map"></div>
+            <div class="modal-buttons" style="margin-top: 20px;">
+                <button class="cancel-btn" onclick="closeModal('mapModal')">Kapat</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const couriersBtn = document.getElementById('couriersBtn');
+        const storesBtn = document.getElementById('storesBtn');
+        const couriersTab = document.getElementById('couriers');
+        const storesTab = document.getElementById('stores');
+
+        couriersBtn.addEventListener('click', () => {
+            couriersTab.classList.add('active');
+            storesTab.classList.remove('active');
+            couriersBtn.classList.add('active');
+            storesBtn.classList.remove('active');
+        });
+        storesBtn.addEventListener('click', () => {
+            storesTab.classList.add('active');
+            couriersTab.classList.remove('active');
+            storesBtn.classList.add('active');
+            couriersBtn.classList.remove('active');
+        });
+
+        const couriersTableBody = document.getElementById('couriersTableBody');
+        const prevPageBtn = document.getElementById('prevPage');
+        const nextPageBtn = document.getElementById('nextPage');
+        const pageNumberSpan = document.getElementById('pageNumber');
+        let currentPage = 0;
+        const pageSize = 5;
+
+        const logsList = document.getElementById('logs');
+
+        function addLog(message) {
+            const li = document.createElement('li');
+            li.textContent = message;
+            logsList.prepend(li); 
+            if (logsList.children.length > 10) {
+                logsList.lastChild.remove(); 
+            }
+        }
+
+        async function deleteCourier(id) {
+            if (!confirm("Bu kuryeyi silmek istediğine emin misin?")) return;
+            try {
+                const response = await fetch(`http://localhost:8080/api/couriers/${id}`, { method: "DELETE" });
+                if (response.ok) {
+                    alert("Kurye başarıyla silindi!");
+                    fetchCouriers(currentPage);
+                } else {
+                    alert("Kurye silinirken bir hata oluştu.");
+                }
+            } catch (error) {
+                console.error("Silme hatası:", error);
+                alert("Bir hata oluştu.");
+            }
+        }
+
+        async function fetchCouriers(page) {
+            const response = await fetch(`http://localhost:8080/api/couriers/all?page=${page}&size=${pageSize}`);
+            const data = await response.json();
+            couriersTableBody.innerHTML = "";
+            data.content.forEach(courier => {
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${courier.courier_id || '-'}</td>
+                    <td>${courier.courier_name || '-'}</td>
+                    <td>${courier.phone_number || '-'}</td>
+                    <td>${courier.courier_vehicle || '-'}</td>
+                    <td>${courier.lat || '-'}</td>
+                    <td>${courier.lng || '-'}</td>
+                    <td>${courier.total_distance || '0.0'}</td>
+                    <td>
+                        <button class="map-btn" onclick="openMap(${courier.lat}, ${courier.lng}, '${courier.courier_name}', ${courier.courier_id})">
+                            <img src="https://img.icons8.com/color/48/000000/google-maps.png" alt="Map">
+                        </button>
+                    </td>
+                    <td>
+                        <button class="delete-btn" onclick="deleteCourier(${courier.courier_id})">
+                            <img src="https://img.icons8.com/ios-glyphs/30/ff0000/trash.png" alt="Delete">
+                        </button>
+                    </td>
+                `;
+                couriersTableBody.appendChild(row);
+            });
+            pageNumberSpan.textContent = `Page ${page + 1}`;
+            prevPageBtn.disabled = page === 0;
+            nextPageBtn.disabled = data.last;
+        }
+
+        prevPageBtn.addEventListener('click', () => { if (currentPage > 0) { currentPage--; fetchCouriers(currentPage); } });
+        nextPageBtn.addEventListener('click', () => { currentPage++; fetchCouriers(currentPage); });
+        fetchCouriers(currentPage);
+
+        const storesTableBody = document.getElementById('storesTableBody');
+        const prevStorePageBtn = document.getElementById('prevStorePage');
+        const nextStorePageBtn = document.getElementById('nextStorePage');
+        const storePageNumberSpan = document.getElementById('storePageNumber');
+        let currentStorePage = 0;
+        const storePageSize = 5;
+
+        async function deleteStore(id) {
+            if (!confirm("Bu mağaza silinsin mi?")) return;
+            const response = await fetch(`http://localhost:8080/api/stores/${id}`, { method: 'DELETE' });
+            if (response.status === 204) { alert("Mağaza başarıyla silindi!"); fetchStores(currentStorePage); }
+            else { alert("Mağaza silinemedi!"); }
+        }
+
+        async function fetchStores(page) {
+            const response = await fetch(`http://localhost:8080/api/stores/all?page=${page}&size=${storePageSize}`);
+            const data = await response.json();
+            storesTableBody.innerHTML = "";
+            data.content.forEach(store => {
+                const s = Object.fromEntries(Object.entries(store));
+                const row = document.createElement("tr");
+                row.innerHTML = `
+                    <td>${s.id || '-'}</td>
+                    <td>${s.city || '-'}</td>
+                    <td>${s.name || '-'}</td>
+                    <td>${s.lat || '-'}</td>
+                    <td>${s.lng || '-'}</td>
+                    <td>
+                        <button class="delete-btn" onclick="deleteStore(${s.id})">
+                            <img src="https://img.icons8.com/ios-glyphs/30/ff0000/trash.png" alt="Delete">
+                        </button>
+                    </td>
+                `;
+                storesTableBody.appendChild(row);
+            });
+            storePageNumberSpan.textContent = `Page ${page + 1}`;
+            prevStorePageBtn.disabled = page === 0;
+            nextStorePageBtn.disabled = data.last;
+        }
+
+        prevStorePageBtn.addEventListener('click', () => { if (currentStorePage > 0) { currentStorePage--; fetchStores(currentStorePage); } });
+        nextStorePageBtn.addEventListener('click', () => { currentStorePage++; fetchStores(currentStorePage); });
+        fetchStores(currentStorePage);
+
+        document.getElementById('addCourierBtn').addEventListener('click', () => { document.getElementById('courierModal').style.display = 'flex'; });
+        document.getElementById('addStoreBtn').addEventListener('click', () => { document.getElementById('storeModal').style.display = 'flex'; });
+        
+        function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+        async function saveCourier() {
+            const name = document.getElementById('courierName').value;
+            const phoneNumber = document.getElementById('courierPhone').value;
+            const vehicleType = document.getElementById('courierVehicle').value;
+            const lat = parseFloat(document.getElementById('courierLat').value);
+            const lng = parseFloat(document.getElementById('courierLng').value);
+
+            if (!name || !phoneNumber || !vehicleType || isNaN(lat) || isNaN(lng)) {
+                alert("Lütfen tüm alanları geçerli verilerle doldurun.");
+                return;
+            }
+
+            const courierPayload = {
+                vehicleType: vehicleType,
+                name: name,
+                phoneNumber: phoneNumber
+            };
+
+            const locationPayload = {
+                lat: lat,
+                lng: lng
+            };
+
+            const payload = {
+                 courier: courierPayload,
+                 location: locationPayload
+            };
+
+
+            try {
+                const response = await fetch('http://localhost:8080/api/couriers', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(`Kurye kaydedilirken hata: ${response.status}. Mesaj: ${errorText}`);
+                }
+
+                const createdCourier = await response.json();
+                newCourierId = createdCourier.courier_id;
+                console.log(`Yeni kurye başarıyla oluşturuldu. ID: ${newCourierId}`);
+                alert("Kurye başarıyla kaydedildi !")
+                closeModal('courierModal');
+                fetchCouriers(currentPage);
+            } catch (error) {
+                console.error("Kurye kaydedilirken hata:", error);
+                alert("Kurye kaydedilirken bir hata oluştu.");
+                return;
+            }
+
+        }
+
+        async function saveStore() {
+            const name = document.getElementById('storeName').value;
+            const lat = parseFloat(document.getElementById('storeLat').value);
+            const lng = parseFloat(document.getElementById('storeLng').value);
+            const city = document.getElementById('storeCity').value;
+
+            if (!name || !city || isNaN(lat) || isNaN(lng)) {
+                alert("Lütfen tüm alanları geçerli verilerle doldurun.");
+                return;
+            }
+
+            const singleStoreData = {
+                name: name,
+                lat: lat,
+                lng: lng,
+                city: city
+            };
+
+            const payload = [singleStoreData];
+            
+            try {
+                const response = await fetch('http://localhost:8080/api/stores/add', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(payload)
+                });
+
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(`Sunucu ${response.status} durum kodu ile yanıt verdi. Mesaj: ${errorText}`);
+                }
+
+                alert("Mağaza başarıyla kaydedildi!");
+                closeModal('storeModal');
+                fetchStores(currentStorePage);
+
+            } catch (error) {
+                console.error("Mağaza kaydedilirken hata:", error);
+                alert("Mağaza kaydedilirken bir hata oluştu.");
+            }
+        }
+
+        async function openMap(courierLat, courierLng, courierName, courierId) {
+            const mapModal = document.getElementById('mapModal');
+            mapModal.style.display = 'flex';
+
+            const mapCenter = { lat: courierLat, lng: courierLng };
+
+            const map = new google.maps.Map(document.getElementById('map'), {
+                zoom: 12,
+                center: mapCenter,
+            });
+
+            const courierMarker = new google.maps.Marker({
+                position: mapCenter,
+                map: map,
+                title: `Kurye: ${courierName}`,
+                icon: {
+                    url: "http://maps.google.com/mapfiles/ms/icons/blue-dot.png"
+                }
+            });
+
+            const courierInfoWindow = new google.maps.InfoWindow({
+                content: `<div><strong>Kurye:</strong> ${courierName}</div>`
+            });
+            courierMarker.addListener('click', () => {
+                courierInfoWindow.open(map, courierMarker);
+            });
+
+            const limit = 3;
+            const distance = 50000;
+            const url = `http://localhost:8080/api/stores/nearest?lat=${courierLat}&lng=${courierLng}&limit=${limit}&distance=${distance}`;
+
+            try {
+                const response = await fetch(url);
+                if (!response.ok) {
+                    throw new Error('En yakın mağazalar alınırken bir hata oluştu.');
+                }
+
+                const responseText = await response.text();
+                const stores = JSON.parse(responseText);
+
+                console.log("En yakın mağazalar:", stores);
+
+                stores.forEach(store => {
+                    const name = store.name;
+                    const lat = parseFloat(store.lat);
+                    const lng = parseFloat(store.lng);
+                    const city = store.city;
+
+                    const storePosition = { lat, lng };
+                    const marker = new google.maps.Marker({
+                    position: storePosition,
+                    map: map,
+                    title: name,
+                });
+
+    const infoWindow = new google.maps.InfoWindow({
+        content: `<div><strong>Mağaza Adı:</strong> ${name}<br><strong>Şehir:</strong> ${city}</div>`
+    });
+
+    marker.addListener('click', () => infoWindow.open(map, marker));
+});
+
+            } catch (error) {
+                console.error("Mağaza verileri çekilirken veya işlenirken hata:", error);
+                alert("En yakın mağazalar haritaya eklenemedi.");
+            }
+
+            try {
+                const maxDistance = 100;
+                const rangeUrl = `http://localhost:8080/api/stores/is-in-range?lat=${courierLat}&lng=${courierLng}&maxDistance=${maxDistance}`;
+                const rangeResponse = await fetch(rangeUrl);
+                const inRange = await rangeResponse.json();
+
+                if (inRange) {
+                    addLog(`Kurye ID: ${courierId}, konumuyla alanın içinde.`);
+                }
+            } catch (error) {
+                console.error("isInRange endpoint'i çağrılırken hata oluştu:", error);
+            }
+        }
+    </script>
+    <script async defer src="https://maps.googleapis.com/maps/api/js?key=AIzaSyBXfqtBnRAFUHcxZ0tn8lE0u0LZj2GjJU8"></script>
+</body>
+</html>
